@@ -1,0 +1,33 @@
+sources:
+  - cif
+
+scan-depth: 4
+blocks-per-angstrom: 2.0
+atom-scale: 2.0
+max-atoms: 2000
+max-repeat: 4
+max-models: 8
+placement-distance: 6.0
+show-info: true
+render-mode: sphere
+sphere-shadow: true
+atom-colors: {}
+default-atom-color: ''
+
+materials-project:
+  api-key: ''
+  endpoint: 'https://api.materialsproject.org/materials/summary/'
+  timeout-seconds: 20
+
+cod:
+  base-url: 'https://www.crystallography.net/cod/'
+  timeout-seconds: 20
+  max-bytes: 5242880
+
+xrd:
+  wavelength: 1.5406
+  two-theta-min: 10.0
+  two-theta-max: 90.0
+  step: 0.02
+  fwhm: 0.2
+  max-hkl: 40
