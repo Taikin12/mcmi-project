@@ -12,7 +12,7 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/deploy-main.sh [--no-build]
 
-Builds mc-mol-viewer, deploys it to the main server on 192.168.100.13,
+Builds mcmi-mol, deploys it to the main server on 192.168.100.13,
 and refreshes the shared CIF + molecular resource pack.
 USAGE
 }
@@ -44,14 +44,14 @@ else
   echo "warning: shared resource pack builder not found; pack not deployed" >&2
 fi
 
-jar="$(find build/libs -maxdepth 1 -name 'mc-mol-viewer-*.jar' ! -name '*-plain.jar' | sort | tail -1)"
+jar="$(find build/libs -maxdepth 1 -name 'mcmi-mol-*.jar' ! -name '*-plain.jar' | sort | tail -1)"
 if [ -z "$jar" ]; then
   echo "no shaded jar found; build first" >&2
   exit 1
 fi
 
 ssh "$HOST" "mkdir -p '$REMOTE_DIR/McMolView/molecules'"
-ssh "$HOST" "rm -f '$REMOTE_DIR'/mc-mol-viewer-*.jar"
+ssh "$HOST" "rm -f '$REMOTE_DIR'/mcmi-mol-*.jar"
 scp -q "$jar" "$HOST:$REMOTE_DIR/"
 scp -q samples/water.xyz samples/water.mol samples/water.sdf samples/water_orca.out \
   samples/benzene_opt.out \

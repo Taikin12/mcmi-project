@@ -1,3 +1,3 @@
-rootProject.name = "mc-mol-viewer"
+rootProject.name = "mcmi-mol"
 
 includeBuild("common")

@@ -1,4 +1,4 @@
-# mc-mol-viewer agent notes
+# mcmi-mol agent notes
 
 ## Build and verification
 
@@ -6,8 +6,8 @@
 - Shared code lives in the `common/` submodule (included with `includeBuild("common")`,
   package `dev.taikin.miviewer.common`) and is shaded into this JAR.
 - Run `./gradlew test shadowJar` before a release or server deployment.
-- After updating the `common` submodule, build and test `../mc-cif-viewer` as well.
-- Build artifact: `build/libs/mc-mol-viewer-<version>.jar`.
+- After updating the `common` submodule, build and test `../mcmi-cif` as well.
+- Build artifact: `build/libs/mcmi-mol-<version>.jar`.
 
 ## Shared wands
 
@@ -32,7 +32,7 @@ See `../AGENTS.md` for the full workspace contract and common-first rules.
 
 - Backend `mc-backend` on host `mc` (`192.168.100.13`) is the test target.
 - Copy the JAR to `/opt/mc/servers/main/plugins/` and reload with RCON:
-  `python3 ../mc-cif-viewer/scripts/rcon.py "plugman reload McMolView"`
+  `python3 ../mcmi-cif/scripts/rcon.py "plugman reload McMolView"`
   over SSH to `mc`.
 - Resource pack changes require rebuilding `../resourcepack` and restarting the
   backend to advertise the new SHA-1.
