@@ -1,14 +1,15 @@
 # mcmi-cif agent notes
 
+This module lives inside the `mcmi-project` Gradle build (`:cif`). Shared code
+is the `:common` project (`dev.taikin.miviewer.common`), shaded into this JAR.
+
 ## Build and verification
 
 - Requires Java 25 and Gradle 9.8.0.
-- Shared code lives in the `common/` submodule (included with `includeBuild("common")`,
-  package `dev.taikin.miviewer.common`) and is shaded into this JAR.
-- Run `./gradlew test shadowJar` before a release or server deployment.
-- After updating the `common` submodule, build and test `../mcmi-mol` as well.
-- Build artifact: `build/libs/mcmi-cif-<version>.jar`.
-- Generate the resource pack with `python3 resourcepack/build_pack.py`.
+- Run `./gradlew :cif:test :cif:shadowJar` from the repo root.
+- `./gradlew build` at the root builds and tests `:common`, `:cif` and `:mol`.
+- Build artifact: `cif/build/libs/mcmi-cif-<version>.jar`.
+- Generate the resource pack with `python3 cif/resourcepack/build_pack.py`.
 
 ## Shared wands
 
@@ -24,10 +25,9 @@ See `../AGENTS.md` for the full workspace contract and common-first rules.
 ## CI and releases
 
 - `.github/workflows/build.yml` builds on push/PR; `release.yml` runs on `v*`
-  tags and attaches the shaded JAR to a GitHub Release.
-- Both workflows check out the public `common` submodule. The
-  `MIVIEWER_COMMON_TOKEN` secret is only required if the common repo becomes
-  private (workflows fall back to `github.token`).
+  tags and attaches both plugin JARs (`mcmi-cif`, `mcmi-mol`) to a GitHub
+  Release.
+- There is no submodule any more, so no extra token is needed.
 
 ## Server testing and deployment
 
@@ -40,9 +40,10 @@ See `../AGENTS.md` for the full workspace contract and common-first rules.
 
 ## Resource pack
 
-- `resourcepack/build_pack.py` produces the CIF-only pack `build/cifviewer-resourcepack.zip`.
-- The server uses one shared pack for all viewers: `../scripts/deploy-resourcepack.sh`
-  builds `viewers.zip` in the parent workspace (CIF + mcmi-mol assets), copies it to
-  Dynmap, and updates `resource-pack` / `resource-pack-sha1` in `server.properties`.
+- `cif/resourcepack/build_pack.py` produces the CIF-only pack `cif/build/cifviewer-resourcepack.zip`.
+- The server uses one shared pack for all viewers: `scripts/deploy-resourcepack.sh`
+  builds `build/viewers-resourcepack.zip` at the repo root (CIF + mol assets),
+  copies it to Dynmap, and updates `resource-pack` / `resource-pack-sha1` in
+  `server.properties`.
 - It is served at `http://192.168.100.13:8123/viewers.zip`. Use `--restart` when the pack changes.
 - Never copy the CIF-only ZIP over the served pack; it removes the molecular assets.

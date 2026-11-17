@@ -36,14 +36,17 @@ Minecraft Paper 上で CIF 結晶構造を 3D 表示するプラグインです�
 
 ## ビルド
 
+リポジトリルート (`mcmi-project`) から:
+
 ```bash
-./gradlew build
+./gradlew :cif:shadowJar   # CIF プラグインのみ
+./gradlew build            # 3モジュール (common / cif / mol) すべて
 ```
 
 生成物:
 
 ```text
-build/libs/mcmi-cif-<version>.jar
+cif/build/libs/mcmi-cif-<version>.jar
 ```
 
 `-plain.jar` は shadow 前の JAR なので、サーバーには入れないでください。
@@ -51,7 +54,7 @@ build/libs/mcmi-cif-<version>.jar
 テスト:
 
 ```bash
-./gradlew test
+./gradlew :cif:test
 ```
 
 ## インストール
@@ -67,11 +70,17 @@ resource-pack-sha1=<zip の SHA-1>
 require-resource-pack=false
 ```
 
-CIF と分子ビューア (`mcmi-mol`) は親ワークスペースの共有パックを使います。
+CIF と分子ビューア (`mcmi-mol`) はリポジトリルートの共有パックを使います。
 
 リソースパックが未適用の場合、球体・棒モデルは紙表示になります。
 
 ## リソースパック
+
+```bash
+python3 cif/resourcepack/build_pack.py
+```
+
+共有パック (CIF + 分子):
 
 ```bash
 python3 resourcepack/build_pack.py
@@ -83,8 +92,8 @@ python3 resourcepack/build_pack.py
 build/cifviewer-resourcepack.zip
 ```
 
-CIF 単体のパックは例によって `build/cifviewer-resourcepack.zip` に生成されますが、
-サーバーへは親ワークスペースの `../scripts/deploy-resourcepack.sh --restart` で
+CIF 単体のパックは例によって `cif/build/cifviewer-resourcepack.zip` に生成されますが、
+サーバーへはリポジトリルートの `scripts/deploy-resourcepack.sh --restart` で
 CIF + 分子の共有 `viewers.zip` を配備してください。
 
 ## コマンド
@@ -285,4 +294,4 @@ resourcepack/ リソースパック生成スクリプト
 
 ## Repository
 
-https://github.com/Taikin12/mcmi-cif
+https://github.com/Taikin12/mcmi-project

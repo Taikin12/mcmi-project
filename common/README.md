@@ -2,11 +2,11 @@
 
 Shared library for `mcmi-cif` and `mcmi-mol`.
 
-- Build: use either plugin's Gradle wrapper, e.g.
-  `../mcmi-cif/gradlew -p . test`
-- Consumers use `includeBuild("../common")` and
-  `implementation("dev.taikin.miviewer:mcmi-common:0.1.0-SNAPSHOT")`.
-- Classes are shaded into each plugin JAR so each plugin still works alone.
+- Everything lives in one Gradle multi-project build (repo root
+  `settings.gradle.kts` includes `:common`, `:cif`, `:mol`).
+- Build / test: `./gradlew :common:test` from the repo root.
+- Consumers depend on `implementation(project(":common"))` and shade it in, so
+  each plugin JAR still works when installed alone.
 - Package: `dev.taikin.miviewer.common`.
 
 Shared so far:

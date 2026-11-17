@@ -2,6 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$ROOT/.." && pwd)"
 HOST="${MC_MAIN_HOST:-mc}"
 CONTAINER="${MC_MAIN_CONTAINER:-mc-backend}"
 REMOTE_DIR="${MC_MAIN_DIR:-/opt/mc/servers/main/plugins}"
@@ -31,20 +32,20 @@ if [ "$BUILD" -eq 1 ]; then
   docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
     -e GRADLE_USER_HOME=/gradle-cache \
     -v "$GRADLE_CACHE:/gradle-cache" \
-    -v "$ROOT:/workspace" -w /workspace \
-    gradle:9.8.0-jdk25 ./gradlew shadowJar --console=plain
+    -v "$REPO:/workspace" -w /workspace \
+    gradle:9.8.0-jdk25 ./gradlew :mol:shadowJar --console=plain
 fi
 
-RESOURCEPACK_ROOT="${MC_RESOURCEPACK_ROOT:-$ROOT/..}"
+RESOURCEPACK_ROOT="${MC_RESOURCEPACK_ROOT:-$REPO}"
 if [ -f "$RESOURCEPACK_ROOT/resourcepack/build_pack.py" ]; then
   python3 "$RESOURCEPACK_ROOT/resourcepack/build_pack.py"
   bash "$RESOURCEPACK_ROOT/scripts/deploy-resourcepack.sh" --no-build
 else
-  python3 resourcepack/build_pack.py
+  python3 "$ROOT/resourcepack/build_pack.py"
   echo "warning: shared resource pack builder not found; pack not deployed" >&2
 fi
 
-jar="$(find build/libs -maxdepth 1 -name 'mcmi-mol-*.jar' ! -name '*-plain.jar' | sort | tail -1)"
+jar="$(find "$ROOT/build/libs" -maxdepth 1 -name 'mcmi-mol-*.jar' ! -name '*-plain.jar' | sort | tail -1)"
 if [ -z "$jar" ]; then
   echo "no shaded jar found; build first" >&2
   exit 1

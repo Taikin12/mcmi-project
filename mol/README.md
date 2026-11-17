@@ -17,6 +17,7 @@ Avogadro などのデスクトップ分子ビューアを参考に、ORCA など
 - 結合次数 1〜3 の多重結合を平行な棒で表示
 - 原子ラベル、原子選択による距離・角度・二面角の測定（3Dの線とラベル表示）
 - モデルの回転・拡大縮小・原点移動、複数モデルの共有表示と共有編集
+- 2モデルの重心/主軸合わせ（重ね表示・並べ表示、RMSD）
 - 複数フレームの切り替え・自動再生（`/mol next`、`/mol prev`、`/mol play`、GUI、フレーム棒）
 - フレーム一覧GUI（サムネイル一覧、速度、ループ、先頭/最後）
 - リソースパックによる球・棒モデル（DyedItemColor で原子色を着色）
@@ -25,23 +26,32 @@ Avogadro などのデスクトップ分子ビューアを参考に、ORCA など
 
 Java 25 と Gradle 9.8.0 を使用します。
 
+リポジトリルート (`mcmi-project`) から:
+
 ```bash
-./gradlew build
+./gradlew :mol:shadowJar   # Mol プラグインのみ
+./gradlew build            # 3モジュール (common / cif / mol) すべて
 ```
 
 生成されるプラグイン JAR:
 
 ```text
-build/libs/mcmi-mol-<version>.jar
+mol/build/libs/mcmi-mol-<version>.jar
 ```
 
 テスト:
 
 ```bash
-./gradlew test
+./gradlew :mol:test
 ```
 
 ## リソースパック
+
+```bash
+python3 mol/resourcepack/build_pack.py
+```
+
+共有パック (CIF + 分子):
 
 ```bash
 python3 resourcepack/build_pack.py
@@ -55,18 +65,18 @@ python3 resourcepack/build_pack.py
 `mc-backend`（`mc` = 192.168.100.13）へ配備します。
 
 ```bash
-bash scripts/deploy-main.sh            # ビルドして配備
-bash scripts/deploy-main.sh --no-build # 既存JARを配備
+bash mol/scripts/deploy-main.sh            # ビルドして配備
+bash mol/scripts/deploy-main.sh --no-build # 既存JARを配備
 ```
 
 - JAR を `plugins/` に、`samples/` を `plugins/McMolView/molecules/` にコピー
-- 親プロジェクトの共有パック `viewers.zip` を再生成（CIF + Mol の両アセット）
+- リポジトリルートの共有パック `viewers.zip` を再生成（CIF + Mol の両アセット）
 - `server.properties` の `resource-pack` / `resource-pack-sha1` を更新して `mc-backend` を再起動
 
 共有パックだけを更新する場合:
 
 ```bash
-bash ../scripts/deploy-resourcepack.sh --restart
+bash scripts/deploy-resourcepack.sh --restart
 ```
 
 CIF と Mol は同じ `viewers.zip` を共有するため、片方の配備で他方のアセットが消えることはありません。
@@ -99,6 +109,10 @@ plugins/McMolView/molecules/
 /mol select <id>            操作対象を選択
 /mol remove <id>            モデル削除（所有者/管理者）
 /mol tp <id>                モデルの近くへ移動
+/mol compare <id>           選択中モデルを #id に主軸合わせて重ねる
+/mol compare <id> side      主軸を合わせて横に並べる
+/mol compare <id> center    重心だけ合わせる
+/mol uncompare              比較の整列を解除
 /mol share <id> on|off      共有編集の切り替え（所有者/管理者）
 /mol clear | /mol clearall  選択中 / 自分のモデルを削除
 /mol wand [menu|view|atom|frame]  操作棒を取得

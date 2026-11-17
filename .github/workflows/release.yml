@@ -14,8 +14,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
-          token: ${{ secrets.MIVIEWER_COMMON_TOKEN || github.token }}
           fetch-depth: 0
       - uses: actions/setup-java@v6
         with:
@@ -28,10 +26,11 @@ jobs:
           VERSION="${{ github.ref_name }}"
           VERSION="${VERSION#v}"
           ./gradlew -Pversion="$VERSION" test shadowJar --console=plain
-      - name: Collect jar
+      - name: Collect jars
         run: |
           mkdir -p dist
-          cp build/libs/mcmi-cif-*.jar dist/
+          cp cif/build/libs/mcmi-cif-*.jar dist/
+          cp mol/build/libs/mcmi-mol-*.jar dist/
           rm -f dist/*-plain.jar
       - uses: softprops/action-gh-release@v2
         with:

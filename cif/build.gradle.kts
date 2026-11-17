@@ -1,37 +1,21 @@
 import org.gradle.api.tasks.bundling.Jar
-import org.gradle.api.tasks.compile.JavaCompile
-import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.language.jvm.tasks.ProcessResources
 
 plugins {
     id("java")
-    id("com.gradleup.shadow") version "9.6.1"
+    id("com.gradleup.shadow")
 }
 
-group = "dev.taikin.cifviewer"
-version = providers.gradleProperty("version").orElse("0.1.0-SNAPSHOT").get()
-
-repositories {
-    mavenCentral()
-    maven("https://repo.papermc.io/repository/maven-public/")
+base {
+    archivesName = "mcmi-cif"
 }
 
 dependencies {
-    implementation("dev.taikin.miviewer:mcmi-common:0.1.0-SNAPSHOT")
+    implementation(project(":common"))
     compileOnly("io.papermc.paper:paper-api:26.2.build.129-stable")
     testImplementation("io.papermc.paper:paper-api:26.2.build.129-stable")
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-}
-
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
-    }
-}
-
-tasks.withType<JavaCompile>().configureEach {
-    options.encoding = "UTF-8"
 }
 
 tasks.named<Jar>("shadowJar") {
@@ -52,8 +36,4 @@ tasks.named<ProcessResources>("processResources") {
     filesMatching("paper-plugin.yml") {
         expand(props)
     }
-}
-
-tasks.test {
-    useJUnitPlatform()
 }
