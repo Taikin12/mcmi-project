@@ -50,6 +50,26 @@ python3 resourcepack/build_pack.py          # build/viewers-resourcepack.zip
 bash scripts/deploy-resourcepack.sh --no-build
 ```
 
+### 球モデルの解像度（描画負荷）
+
+球アイテムモデルは既定で 5x5x5 ボクセル近似（1原子あたり 54 要素 / 252 三角形）。
+`SPHERE_RESOLUTION` 環境変数で 3〜16 に変更できます。数値が大きいほど滑らか
+ですが、クライアントの描画負荷が上がります（9 で 828 三角形、3 で 108 三角形）。
+
+```bash
+SPHERE_RESOLUTION=7 python3 resourcepack/build_pack.py
+```
+
+解像度を変えたら共有パックを配備し直してください（SHA-1 が変わります）。
+
+| 解像度 | 要素 | 三角形/原子 |
+| --- | --- | --- |
+| 3 | 18 | 108 |
+| 4 | 24 | 144 |
+| 5 (既定) | 54 | 252 |
+| 7 | 98 | 444 |
+| 9 (旧既定) | 186 | 828 |
+
 ## 配備
 
 ```bash

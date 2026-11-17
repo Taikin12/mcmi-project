@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import struct
 import tempfile
 import zipfile
@@ -11,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 LEGACY_NAMESPACE = "cifviewer"
 OUTPUT = ROOT.parent / "build" / "cifviewer-resourcepack.zip"
-RESOLUTION = 9
+RESOLUTION = max(3, min(16, int(os.environ.get("SPHERE_RESOLUTION", "5"))))
 PACK_FORMAT = 97
 
 FACES = {
