@@ -10,6 +10,9 @@ is the `:common` project (`dev.taikin.miviewer.common`), shaded into this JAR.
 - `./gradlew build` at the root builds and tests `:common`, `:cif` and `:mol`.
 - Build artifact: `cif/build/libs/mcmi-cif-<version>.jar`.
 - Generate the resource pack with `python3 cif/resourcepack/build_pack.py`.
+- `/cif export cif|poscar [name]` writes the active model (with its repeat applied)
+  to `plugins/CifViewer/exports/<name>.cif|.poscar`; `StructureWriter` and
+  `SupercellBuilder` are pure and covered by `StructureWriterTest`.
 
 ## Shared wands
 

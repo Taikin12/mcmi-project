@@ -114,6 +114,7 @@ CIF + 分子の共有 `viewers.zip` を配備してください。
 | `/cif ellipsoid [on\|off]` | 熱振動楕円体の ON/OFF |
 | `/cif miller <h> <k> <l>` | Miller 面を表示（`/cif miller off` で非表示） |
 | `/cif slab <h> <k> <l> <layers> [vacuum]` | スラブを生成（真空層の既定値 12 Å） |
+| `/cif export <format> [name]` | 表示中構造（repeat 適用）を書き出し（`cif` / `poscar`） |
 | `/cif codat <scale> <repeat> <id>` | 倍率・リピート指定で COD から取得 |
 | `/cif models` | 全モデル一覧 |
 | `/cif select <id>` | 操作対象モデルを選択 |
@@ -224,6 +225,21 @@ CIF + 分子の共有 `viewers.zip` を配備してください。
 ```
 
 `xrdopt` は `source` / `wavelength`、`range=min:max` または `min` / `max`、`file`、`step`、`fwhm`、`maxhkl` を指定できます。`file` を省略すると表示中モデルを使います。
+
+## 構造の書き出し
+
+`/cif export` は表示中モデル（`viewat` などの repeat を含む）を
+`plugins/CifViewer/exports/` に書き出します。`/cif slab` の直後に実行すれば、
+生成したスラブをそのまま DFT 用の構造ファイルとして保存できます。
+
+```text
+/cif export cif NaCl_slab
+/cif export poscar NaCl_slab
+```
+
+- CIF は P1・明示原子（対称操作は `x, y, z` のみ）で、Uij がある場合は
+  `_atom_site_aniso_u_*` も出力します。
+- POSCAR は元素ごとにまとめた `Direct` 座標（格子ベクトル、元素行、原子数行付き）です。
 
 Materials Project を使う場合、[Materials Project](https://next-gen.materialsproject.org/) で API key を取得し、`materials-project.api-key` に設定して `/cif reload` してください。API key はチャットやリポジトリに書かないでください。
 

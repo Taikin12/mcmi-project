@@ -11,6 +11,8 @@ import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.taikin.mcplugins.cifviewer.cif.CifParser;
 import dev.taikin.mcplugins.cifviewer.model.Crystal;
 import dev.taikin.mcplugins.cifviewer.model.SlabBuilder;
+import dev.taikin.mcplugins.cifviewer.model.StructureWriter;
+import dev.taikin.mcplugins.cifviewer.model.SupercellBuilder;
 import dev.taikin.mcplugins.cifviewer.xrd.XrdMapRenderer;
 import dev.taikin.mcplugins.cifviewer.xrd.XrdPattern;
 import dev.taikin.mcplugins.cifviewer.xrd.XrdSimulator;
@@ -181,6 +183,17 @@ public final class CifCommand {
                                                                 StringArgumentType.getString(context, "source"),
                                                                 DoubleArgumentType.getDouble(context, "min"),
                                                                 DoubleArgumentType.getDouble(context, "max"))))))))
+                .then(Commands.literal("export")
+                        .then(Commands.literal("cif")
+                                .executes(context -> exportStructure(sender(context), "cif", null))
+                                .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .executes(context -> exportStructure(sender(context), "cif",
+                                                StringArgumentType.getString(context, "name")))))
+                        .then(Commands.literal("poscar")
+                                .executes(context -> exportStructure(sender(context), "poscar", null))
+                                .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .executes(context -> exportStructure(sender(context), "poscar",
+                                                StringArgumentType.getString(context, "name"))))))
                 .then(Commands.literal("models")
                         .executes(context -> models(sender(context))))
                 .then(Commands.literal("select")
@@ -229,6 +242,7 @@ public final class CifCommand {
         sender.sendMessage(command("/cif ellipsoid ", "熱振動楕円体 ON/OFF（Uij がある CIF のみ）", false));
         sender.sendMessage(command("/cif miller ", "Miller面 (h k l) を表示 / off で非表示", false));
         sender.sendMessage(command("/cif slab ", "h k l 層数 [真空Å] でスラブを生成（既定 12 Å）", false));
+        sender.sendMessage(command("/cif export ", "cif|poscar [名前] で表示中構造を書き出し", false));
         sender.sendMessage(command("/cif models", "全モデル一覧", true));
         sender.sendMessage(command("/cif select ", "操作するモデルを選択", false));
         sender.sendMessage(command("/cif remove ", "指定モデルを削除（所有者/管理者）", false));
@@ -330,6 +344,42 @@ public final class CifCommand {
                     + atoms + " 原子）。", NamedTextColor.GREEN));
         } catch (RuntimeException e) {
             player.sendMessage(Component.text(e.getMessage() == null ? "スラブを作成できませんでした。"
+                    : e.getMessage(), NamedTextColor.RED));
+            return 0;
+        }
+        return 1;
+    }
+
+    private int exportStructure(CommandSender sender, String format, String name) {
+        Player player = player(sender);
+        if (player == null) {
+            return 0;
+        }
+        ViewSession session = plugin.renderer().session(player);
+        if (session == null) {
+            player.sendMessage(Component.text("構造が表示されていません。先に /cif view を実行してください。",
+                    NamedTextColor.RED));
+            return 0;
+        }
+        try {
+            Crystal crystal = SupercellBuilder.build(session.crystal(),
+                    session.repeatX(), session.repeatY(), session.repeatZ());
+            String text = format.equals("cif")
+                    ? StructureWriter.toCif(crystal)
+                    : StructureWriter.toPoscar(crystal);
+            String base = name == null || name.isBlank() ? crystal.name() : name;
+            Path directory = plugin.getDataFolder().toPath().resolve("exports");
+            Files.createDirectories(directory);
+            Path file = directory.resolve(StructureWriter.fileName(base, format));
+            Files.writeString(file, text, StandardCharsets.UTF_8);
+            player.sendMessage(Component.text("書き出しました: " + file + "（"
+                    + crystal.atoms().size() + " 原子）", NamedTextColor.GREEN));
+        } catch (IOException e) {
+            player.sendMessage(Component.text("書き出しに失敗しました: " + e.getMessage(),
+                    NamedTextColor.RED));
+            return 0;
+        } catch (RuntimeException e) {
+            player.sendMessage(Component.text(e.getMessage() == null ? "書き出しに失敗しました。"
                     : e.getMessage(), NamedTextColor.RED));
             return 0;
         }
