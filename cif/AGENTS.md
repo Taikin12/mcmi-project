@@ -10,9 +10,13 @@ is the `:common` project (`dev.taikin.miviewer.common`), shaded into this JAR.
 - `./gradlew build` at the root builds and tests `:common`, `:cif` and `:mol`.
 - Build artifact: `cif/build/libs/mcmi-cif-<version>.jar`.
 - Generate the resource pack with `python3 cif/resourcepack/build_pack.py`.
+- `TrajectoryParser` reads extxyz (`.xyz/.extxyz`), XSF `ANIMSTEPS` and LAMMPS
+  dump; `ViewSession` holds an optional trajectory and a frame index, and
+  `ModelStore` persists frames under `crystal.frames`.
 - `/cif export cif|poscar [name]` writes the active model (with its repeat applied)
   to `plugins/CifViewer/exports/<name>.cif|.poscar`; `StructureWriter` and
-  `SupercellBuilder` are pure and covered by `StructureWriterTest`.
+  `SupercellBuilder` are pure and covered by `StructureWriterTest`;
+  `TrajectoryParserTest` covers the three trajectory formats.
 
 ## Shared wands
 

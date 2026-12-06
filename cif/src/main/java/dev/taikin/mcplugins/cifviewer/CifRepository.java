@@ -30,7 +30,7 @@ public final class CifRepository {
         for (Path source : config.sourceDirectories()) {
             if (Files.isRegularFile(source)) {
                 roots.add(source);
-                if (isCif(source)) {
+                if (isStructure(source)) {
                     files.putIfAbsent(source.getFileName().toString(), source);
                 }
                 continue;
@@ -42,7 +42,7 @@ public final class CifRepository {
             roots.add(source);
             try (Stream<Path> stream = Files.walk(source, config.scanDepth())) {
                 stream.filter(Files::isRegularFile)
-                        .filter(this::isCif)
+                        .filter(this::isStructure)
                         .sorted()
                         .forEach(path -> files.putIfAbsent(key(source, path), path));
             } catch (IOException e) {
@@ -83,7 +83,7 @@ public final class CifRepository {
 
         try {
             Path absolute = Path.of(name).toAbsolutePath().normalize();
-            if (!isCif(absolute) || !Files.isRegularFile(absolute)) {
+            if (!isStructure(absolute) || !Files.isRegularFile(absolute)) {
                 return null;
             }
             for (Path root : roots) {
@@ -101,7 +101,10 @@ public final class CifRepository {
         return root.relativize(file).toString().replace(File.separatorChar, '/');
     }
 
-    private boolean isCif(Path path) {
-        return path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".cif");
+    private boolean isStructure(Path path) {
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        return name.endsWith(".cif") || name.endsWith(".xyz") || name.endsWith(".extxyz")
+                || name.endsWith(".xsf") || name.endsWith(".dump")
+                || name.endsWith(".lammpstrj") || name.endsWith(".lammps");
     }
 }

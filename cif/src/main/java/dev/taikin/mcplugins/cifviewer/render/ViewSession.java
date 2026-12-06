@@ -1,6 +1,7 @@
 package dev.taikin.mcplugins.cifviewer.render;
 
 import dev.taikin.mcplugins.cifviewer.model.Crystal;
+import dev.taikin.mcplugins.cifviewer.model.CrystalTrajectory;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +27,8 @@ public final class ViewSession {
 
     private final UUID worldId;
     private final Crystal crystal;
+    private final CrystalTrajectory trajectory;
+    private int frameIndex;
     private int id;
     private UUID owner;
     private boolean sharedEdit;
@@ -57,10 +60,26 @@ public final class ViewSession {
     private int renderedAtoms;
     private List<UUID> entities = List.of();
     private Set<Long> chunks = Set.of();
+    private long bondCacheKey = -1L;
+    private List<int[]> bondPairs = List.of();
 
     ViewSession(Crystal crystal, Location origin, double blocksPerAngstrom, int repeat, double atomScale) {
         this.worldId = origin.getWorld().getUID();
         this.crystal = crystal;
+        this.origin = origin.clone();
+        this.blocksPerAngstrom = blocksPerAngstrom;
+        this.repeatX = repeat;
+        this.repeatY = repeat;
+        this.repeatZ = repeat;
+        this.atomScale = atomScale;
+        this.trajectory = null;
+    }
+
+    ViewSession(CrystalTrajectory trajectory, Location origin, double blocksPerAngstrom, int repeat,
+            double atomScale) {
+        this.worldId = origin.getWorld().getUID();
+        this.trajectory = trajectory;
+        this.crystal = trajectory.frame(0);
         this.origin = origin.clone();
         this.blocksPerAngstrom = blocksPerAngstrom;
         this.repeatX = repeat;
@@ -86,7 +105,19 @@ public final class ViewSession {
     }
 
     public Crystal crystal() {
-        return crystal;
+        return trajectory == null ? crystal : trajectory.frame(frameIndex);
+    }
+
+    public CrystalTrajectory trajectory() {
+        return trajectory;
+    }
+
+    public int frameIndex() {
+        return frameIndex;
+    }
+
+    public int frameCount() {
+        return trajectory == null ? 1 : trajectory.frameCount();
     }
 
     public Location origin() {
@@ -213,6 +244,19 @@ public final class ViewSession {
         this.renderedAtoms = renderedAtoms;
     }
 
+    List<int[]> bondPairs() {
+        return bondPairs;
+    }
+
+    long bondCacheKey() {
+        return bondCacheKey;
+    }
+
+    void bondPairs(long key, List<int[]> pairs) {
+        this.bondCacheKey = key;
+        this.bondPairs = pairs;
+    }
+
     void id(int id) {
         this.id = id;
     }
@@ -317,5 +361,9 @@ public final class ViewSession {
 
     void radiusMode(RadiusMode radiusMode) {
         this.radiusMode = radiusMode;
+    }
+
+    void frameIndex(int frameIndex) {
+        this.frameIndex = Math.max(0, Math.min(frameCount() - 1, frameIndex));
     }
 }

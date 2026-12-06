@@ -64,6 +64,7 @@ public final class CifViewerPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (renderer != null) {
+            renderer.stopAllPlayback();
             renderer.save();
             renderer.clearAll();
         }

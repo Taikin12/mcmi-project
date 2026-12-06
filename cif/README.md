@@ -6,6 +6,7 @@ Minecraft Paper 上で CIF 結晶構造を 3D 表示するプラグインです�
 ## 特徴
 
 - CIF ファイルの読み込みと対称操作の展開
+- MD/NEB トラジェクトリの再生（extxyz / XSF ANIMSTEPS / LAMMPS dump）
 - 球体 / 空間充填 / ボール＆スティック表示
 - vdW / イオン / 共有結合半径の切り替え
 - 元素別の色・半径
@@ -115,6 +116,8 @@ CIF + 分子の共有 `viewers.zip` を配備してください。
 | `/cif miller <h> <k> <l>` | Miller 面を表示（`/cif miller off` で非表示） |
 | `/cif slab <h> <k> <l> <layers> [vacuum]` | スラブを生成（真空層の既定値 12 Å） |
 | `/cif export <format> [name]` | 表示中構造（repeat 適用）を書き出し（`cif` / `poscar`） |
+| `/cif next` / `/cif prev` / `/cif frame <n>` | トラジェクトリのフレーム移動 |
+| `/cif play` / `/cif loop` / `/cif speed <ticks>` | フレーム再生・ループ・間隔 |
 | `/cif codat <scale> <repeat> <id>` | 倍率・リピート指定で COD から取得 |
 | `/cif models` | 全モデル一覧 |
 | `/cif select <id>` | 操作対象モデルを選択 |
@@ -225,6 +228,28 @@ CIF + 分子の共有 `viewers.zip` を配備してください。
 ```
 
 `xrdopt` は `source` / `wavelength`、`range=min:max` または `min` / `max`、`file`、`step`、`fwhm`、`maxhkl` を指定できます。`file` を省略すると表示中モデルを使います。
+
+## トラジェクトリ
+
+`.cif` のほかに、複数フレームの構造ファイルを `/cif view <file>` で直接表示できます。
+
+- **extended XYZ** (`.xyz`, `.extxyz`): ASE 形式。コメント行の
+  `Lattice="a1 a2 a3 b1 b2 b3 c1 c2 c3"` を格子に使います。無い場合は座標の
+  バウンディングボックスを格子にします。
+- **XSF** (`.xsf`): `ANIMSTEPS` + `PRIMVEC` + 各フレームの `PRIMCOORD`。
+- **LAMMPS dump** (`.dump`, `.lammpstrj`): `ITEM: ATOMS` に `x y z` と
+  `element`（無い場合 `type_symbol`）列が必要です。`x/y/z` は
+  ボックス境界を引いて格子座標に変換します。
+
+```text
+/cif view md.extxyz
+/cif next
+/cif play
+/cif speed 5
+/cif loop
+```
+
+`/cif slab` や `/cif export` は、表示中フレームの構造に対して動作します。
 
 ## 構造の書き出し
 

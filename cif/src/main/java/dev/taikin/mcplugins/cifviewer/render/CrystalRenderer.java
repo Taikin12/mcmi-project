@@ -3,6 +3,7 @@ package dev.taikin.mcplugins.cifviewer.render;
 import dev.taikin.mcplugins.cifviewer.CifConfig;
 import dev.taikin.mcplugins.cifviewer.CifViewerPlugin;
 import dev.taikin.mcplugins.cifviewer.model.Crystal;
+import dev.taikin.mcplugins.cifviewer.model.CrystalTrajectory;
 import dev.taikin.miviewer.common.ElementInfo;
 import dev.taikin.miviewer.common.ThermalEllipsoid;
 import dev.taikin.mcplugins.cifviewer.model.Lattice;
@@ -35,6 +36,7 @@ import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
@@ -49,6 +51,9 @@ public final class CrystalRenderer {
     private static final int MAX_BONDS = 4000;
     private static final int MAX_LABELS = 200;
     private static final int MAX_POLYHEDRON_CENTERS = 32;
+    private static final int DEFAULT_PLAYBACK_TICKS = 10;
+    private static final int MIN_PLAYBACK_TICKS = 2;
+    private static final int MAX_PLAYBACK_TICKS = 40;
     private static final double ELLIPSOID_50_PERCENT = 1.538;
 
     public record ModelRef(UUID playerId, int modelId) {
@@ -59,6 +64,9 @@ public final class CrystalRenderer {
     private ModelRegistry registry = new ModelRegistry();
     private final Map<UUID, ModelRef> interactions = new HashMap<>();
     private final Map<UUID, Map<Long, Integer>> chunkTickets = new HashMap<>();
+    private final Map<UUID, Playback> playbacks = new HashMap<>();
+    private final Map<UUID, Integer> playbackSpeeds = new HashMap<>();
+    private final Map<UUID, Boolean> playbackLoops = new HashMap<>();
     private boolean loaded;
     private boolean dirty;
     private boolean saveScheduled;
@@ -66,6 +74,35 @@ public final class CrystalRenderer {
     public CrystalRenderer(CifViewerPlugin plugin) {
         this.plugin = plugin;
         this.storageFile = plugin.getDataFolder().toPath().resolve("models.yml");
+    }
+
+    public int view(Player player, CrystalTrajectory trajectory, double blocksPerAngstrom, int repeat) {
+        CifConfig config = plugin.config();
+        if (!Double.isFinite(blocksPerAngstrom) || blocksPerAngstrom <= 0.0) {
+            throw new IllegalArgumentException("Scale must be greater than zero.");
+        }
+        if (repeat < 1 || repeat > config.maxRepeat()) {
+            throw new IllegalArgumentException("Repeat must be between 1 and " + config.maxRepeat() + ".");
+        }
+        long requested = (long) trajectory.atomsPerFrame() * repeat * repeat * repeat;
+        if (requested > config.maxAtoms()) {
+            throw new IllegalArgumentException("Too many atoms to display (" + requested + "). Limit is "
+                    + config.maxAtoms() + "; reduce repeat or use a smaller cell.");
+        }
+        if (registry.size() >= config.maxModels()) {
+            throw new IllegalArgumentException("Too many models. Limit is " + config.maxModels() + ".");
+        }
+        Location origin = placement(player, config, registry.size());
+        ViewSession session = new ViewSession(trajectory, origin, blocksPerAngstrom, repeat, config.atomScale());
+        registry.add(player.getUniqueId(), session);
+        try {
+            render(player, session);
+        } catch (RuntimeException e) {
+            registry.remove(session.id());
+            throw e;
+        }
+        markDirty();
+        return session.renderedAtoms();
     }
 
     public int view(Player player, Crystal crystal, double blocksPerAngstrom, int repeat) {
@@ -254,6 +291,154 @@ public final class CrystalRenderer {
                     normalize(session.rotationZ() + degrees));
         }
         refresh(player, session);
+    }
+
+    public String setFrame(Player player, int frame) {
+        return setFrame(player, frame, true);
+    }
+
+    private String setFrame(Player player, int frame, boolean persist) {
+        ViewSession session = requireEditableSession(player);
+        int target = clamp(frame, 0, session.frameCount() - 1);
+        if (target != session.frameIndex()) {
+            int previousAtoms = session.crystal().atoms().size();
+            session.frameIndex(target);
+            if (session.crystal().atoms().size() != previousAtoms) {
+                session.selectedAtoms(List.of());
+                session.polyhedronCenters(List.of());
+            }
+            refresh(player, session, persist);
+        }
+        return frameText(session);
+    }
+
+    public String adjustFrame(Player player, int delta) {
+        ViewSession session = requireEditableSession(player);
+        return setFrame(player, session.frameIndex() + delta);
+    }
+
+    public boolean isPlaying(Player player) {
+        return playbacks.containsKey(player.getUniqueId());
+    }
+
+    public int playbackInterval(Player player) {
+        Playback playback = playbacks.get(player.getUniqueId());
+        return playback == null
+                ? playbackSpeeds.getOrDefault(player.getUniqueId(), DEFAULT_PLAYBACK_TICKS)
+                : playback.intervalTicks;
+    }
+
+    public boolean playbackLoop(Player player) {
+        Playback playback = playbacks.get(player.getUniqueId());
+        return playback == null
+                ? playbackLoops.getOrDefault(player.getUniqueId(), true)
+                : playback.loop;
+    }
+
+    public void togglePlayback(Player player) {
+        if (isPlaying(player)) {
+            stopPlayback(player);
+            return;
+        }
+        ViewSession session = requireEditableSession(player);
+        if (session.frameCount() <= 1) {
+            throw new IllegalStateException("このモデルは単一構造です。複数フレームのモデルで使ってください。");
+        }
+        int interval = playbackSpeeds.getOrDefault(player.getUniqueId(), DEFAULT_PLAYBACK_TICKS);
+        boolean loop = playbackLoops.getOrDefault(player.getUniqueId(), true);
+        Playback playback = new Playback(session.id(), interval, loop);
+        playback.task = schedulePlayback(player, playback);
+        playbacks.put(player.getUniqueId(), playback);
+    }
+
+    public void stopPlayback(Player player) {
+        Playback playback = playbacks.remove(player.getUniqueId());
+        if (playback != null && playback.task != null) {
+            playback.task.cancel();
+        }
+    }
+
+    public void stopAllPlayback() {
+        for (Playback playback : List.copyOf(playbacks.values())) {
+            if (playback.task != null) {
+                playback.task.cancel();
+            }
+        }
+        playbacks.clear();
+    }
+
+    public void setPlaybackInterval(Player player, int ticks) {
+        int clamped = clamp(ticks, MIN_PLAYBACK_TICKS, MAX_PLAYBACK_TICKS);
+        playbackSpeeds.put(player.getUniqueId(), clamped);
+        Playback playback = playbacks.get(player.getUniqueId());
+        if (playback == null) {
+            return;
+        }
+        playback.intervalTicks = clamped;
+        if (playback.task != null) {
+            playback.task.cancel();
+        }
+        playback.task = schedulePlayback(player, playback);
+    }
+
+    public void togglePlaybackLoop(Player player) {
+        boolean loop = !playbackLoop(player);
+        playbackLoops.put(player.getUniqueId(), loop);
+        Playback playback = playbacks.get(player.getUniqueId());
+        if (playback != null) {
+            playback.loop = loop;
+        }
+    }
+
+    private BukkitTask schedulePlayback(Player player, Playback playback) {
+        UUID playerId = player.getUniqueId();
+        return plugin.getServer().getScheduler().runTaskTimer(plugin, () -> tickPlayback(playerId),
+                playback.intervalTicks, playback.intervalTicks);
+    }
+
+    private void tickPlayback(UUID playerId) {
+        Playback playback = playbacks.get(playerId);
+        if (playback == null) {
+            return;
+        }
+        Player player = Bukkit.getPlayer(playerId);
+        if (player == null || !player.isOnline()) {
+            stopPlayback(playerId);
+            return;
+        }
+        ViewSession session = registry.get(playback.sessionId);
+        if (session == null || registry.active(playerId) != session || !canEdit(player, session)
+                || !player.getWorld().getUID().equals(session.worldId())) {
+            stopPlayback(playerId);
+            return;
+        }
+        int next = session.frameIndex() + 1;
+        if (next >= session.frameCount()) {
+            if (!playback.loop) {
+                stopPlayback(playerId);
+                return;
+            }
+            next = 0;
+        }
+        try {
+            setFrame(player, next, false);
+        } catch (IllegalStateException e) {
+            stopPlayback(playerId);
+        }
+    }
+
+    private void stopPlayback(UUID playerId) {
+        Playback playback = playbacks.remove(playerId);
+        if (playback != null && playback.task != null) {
+            playback.task.cancel();
+        }
+    }
+
+    public String frameText(ViewSession session) {
+        if (session.frameCount() <= 1) {
+            return "単一構造";
+        }
+        return "フレーム " + (session.frameIndex() + 1) + "/" + session.frameCount();
     }
 
     public void toggleSpaceFilling(Player player) {
@@ -652,6 +837,10 @@ public final class CrystalRenderer {
     }
 
     private void refresh(Player player, ViewSession session) {
+        refresh(player, session, true);
+    }
+
+    private void refresh(Player player, ViewSession session, boolean persist) {
         if (!player.isOnline()) {
             return;
         }
@@ -663,7 +852,9 @@ public final class CrystalRenderer {
         removeEntities(session);
         releaseChunks(session);
         render(player, session);
-        markDirty();
+        if (persist) {
+            markDirty();
+        }
     }
 
     private void render(Player player, ViewSession session) {
@@ -998,68 +1189,35 @@ public final class CrystalRenderer {
             }
 
             if (session.showBonds() && !session.spaceFilling() && mode == CifConfig.RenderMode.MODEL) {
-                double[] nearest = new double[raw.size()];
-                for (int index = 0; index < nearest.length; index++) {
-                    nearest[index] = Double.POSITIVE_INFINITY;
-                }
-                for (int firstIndex = 0; firstIndex < raw.size(); firstIndex++) {
-                    RawAtom first = raw.get(firstIndex);
-                    for (int secondIndex = firstIndex + 1; secondIndex < raw.size(); secondIndex++) {
-                        RawAtom second = raw.get(secondIndex);
-                        double dx = first.x - second.x;
-                        double dy = first.y - second.y;
-                        double dz = first.z - second.z;
-                        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                        if (distance < 1.0e-6) {
-                            continue;
-                        }
-                        nearest[firstIndex] = Math.min(nearest[firstIndex], distance);
-                        nearest[secondIndex] = Math.min(nearest[secondIndex], distance);
-                    }
-                }
-
+                List<int[]> pairs = bondsFor(session, raw, scale);
                 int bondCount = 0;
-                outer:
-                for (int firstIndex = 0; firstIndex < raw.size(); firstIndex++) {
-                    RawAtom first = raw.get(firstIndex);
-                    for (int secondIndex = firstIndex + 1; secondIndex < raw.size(); secondIndex++) {
-                        RawAtom second = raw.get(secondIndex);
-                        double dx = first.x - second.x;
-                        double dy = first.y - second.y;
-                        double dz = first.z - second.z;
-                        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                        if (distance < 1.0e-6) {
-                            continue;
-                        }
-                        double cutoff = Math.max(nearest[firstIndex], nearest[secondIndex]) * 1.15;
-                        if (distance > cutoff) {
-                            continue;
-                        }
-                        Vector start = new Vector(first.x, first.y, first.z);
-                        Vector end = new Vector(second.x, second.y, second.z);
-                        start.rotateAroundX(rotationX);
-                        start.rotateAroundY(rotationY);
-                        start.rotateAroundZ(rotationZ);
-                        end.rotateAroundX(rotationX);
-                        end.rotateAroundY(rotationY);
-                        end.rotateAroundZ(rotationZ);
-                        Vector direction = end.clone().subtract(start);
-                        double length = direction.length();
-                        if (length < 1.0e-6) {
-                            continue;
-                        }
-                        Location midpoint = new Location(world,
-                                origin.getX() + (start.getX() + end.getX()) / 2.0,
-                                origin.getY() + (start.getY() + end.getY()) / 2.0,
-                                origin.getZ() + (start.getZ() + end.getZ()) / 2.0);
-                        int[] color = averageColor(plugin.config().atomColor(first.atom.element()),
-                                plugin.config().atomColor(second.atom.element()));
-                        ItemDisplay stick = spawnStick(world, midpoint, direction, length, 0.08, color);
-                        entities.add(stick.getUniqueId());
-                        bondCount++;
-                        if (bondCount >= MAX_BONDS) {
-                            break outer;
-                        }
+                for (int[] pair : pairs) {
+                    RawAtom first = raw.get(pair[0]);
+                    RawAtom second = raw.get(pair[1]);
+                    Vector start = new Vector(first.x, first.y, first.z);
+                    Vector end = new Vector(second.x, second.y, second.z);
+                    start.rotateAroundX(rotationX);
+                    start.rotateAroundY(rotationY);
+                    start.rotateAroundZ(rotationZ);
+                    end.rotateAroundX(rotationX);
+                    end.rotateAroundY(rotationY);
+                    end.rotateAroundZ(rotationZ);
+                    Vector direction = end.clone().subtract(start);
+                    double length = direction.length();
+                    if (length < 1.0e-6) {
+                        continue;
+                    }
+                    Location midpoint = new Location(world,
+                            origin.getX() + (start.getX() + end.getX()) / 2.0,
+                            origin.getY() + (start.getY() + end.getY()) / 2.0,
+                            origin.getZ() + (start.getZ() + end.getZ()) / 2.0);
+                    int[] color = averageColor(plugin.config().atomColor(first.atom.element()),
+                            plugin.config().atomColor(second.atom.element()));
+                    ItemDisplay stick = spawnStick(world, midpoint, direction, length, 0.08, color);
+                    entities.add(stick.getUniqueId());
+                    bondCount++;
+                    if (bondCount >= MAX_BONDS) {
+                        break;
                     }
                 }
             }
@@ -1105,6 +1263,108 @@ public final class CrystalRenderer {
         retainChunks(world, session, origin, minX, maxX, minZ, maxZ);
         session.entities(List.copyOf(entities));
         session.renderedAtoms(raw.size());
+    }
+
+    private List<int[]> bondsFor(ViewSession session, List<RawAtom> raw, double scale) {
+        long key = ((long) session.frameIndex() << 24)
+                ^ ((long) session.repeatX() << 16)
+                ^ ((long) session.repeatY() << 8)
+                ^ session.repeatZ();
+        if (key == session.bondCacheKey()) {
+            return session.bondPairs();
+        }
+        List<int[]> pairs = computeBonds(raw, scale);
+        session.bondPairs(key, pairs);
+        return pairs;
+    }
+
+    private List<int[]> computeBonds(List<RawAtom> raw, double scale) {
+        List<int[]> pairs = new ArrayList<>();
+        if (raw.size() < 2) {
+            return pairs;
+        }
+        double cell = Math.max(1.0, 2.5 * Math.max(0.1, scale));
+        Map<Long, List<Integer>> grid = new HashMap<>();
+        for (int index = 0; index < raw.size(); index++) {
+            RawAtom atom = raw.get(index);
+            grid.computeIfAbsent(cellKey(atom.x, atom.y, atom.z, cell), key -> new ArrayList<>()).add(index);
+        }
+        double[] nearest = new double[raw.size()];
+        for (int index = 0; index < nearest.length; index++) {
+            nearest[index] = Double.POSITIVE_INFINITY;
+        }
+        for (int firstIndex = 0; firstIndex < raw.size(); firstIndex++) {
+            RawAtom first = raw.get(firstIndex);
+            for (int secondIndex : neighbours(grid, first.x, first.y, first.z, cell)) {
+                if (secondIndex <= firstIndex) {
+                    continue;
+                }
+                RawAtom second = raw.get(secondIndex);
+                double dx = first.x - second.x;
+                double dy = first.y - second.y;
+                double dz = first.z - second.z;
+                double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                if (distance < 1.0e-6) {
+                    continue;
+                }
+                if (distance < nearest[firstIndex]) {
+                    nearest[firstIndex] = distance;
+                }
+                if (distance < nearest[secondIndex]) {
+                    nearest[secondIndex] = distance;
+                }
+            }
+        }
+        for (int firstIndex = 0; firstIndex < raw.size(); firstIndex++) {
+            RawAtom first = raw.get(firstIndex);
+            for (int secondIndex : neighbours(grid, first.x, first.y, first.z, cell)) {
+                if (secondIndex <= firstIndex || pairs.size() >= MAX_BONDS) {
+                    continue;
+                }
+                RawAtom second = raw.get(secondIndex);
+                double dx = first.x - second.x;
+                double dy = first.y - second.y;
+                double dz = first.z - second.z;
+                double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                if (distance < 1.0e-6) {
+                    continue;
+                }
+                double cutoff = Math.max(nearest[firstIndex], nearest[secondIndex]) * 1.15;
+                if (!Double.isFinite(cutoff) || distance > cutoff) {
+                    continue;
+                }
+                pairs.add(new int[] {firstIndex, secondIndex});
+            }
+        }
+        return pairs;
+    }
+
+    private List<Integer> neighbours(Map<Long, List<Integer>> grid, double x, double y, double z,
+            double cell) {
+        List<Integer> result = new ArrayList<>();
+        long baseX = (long) Math.floor(x / cell);
+        long baseY = (long) Math.floor(y / cell);
+        long baseZ = (long) Math.floor(z / cell);
+        for (long dx = -1; dx <= 1; dx++) {
+            for (long dy = -1; dy <= 1; dy++) {
+                for (long dz = -1; dz <= 1; dz++) {
+                    List<Integer> bucket = grid.get(cellKey(baseX + dx, baseY + dy, baseZ + dz));
+                    if (bucket != null) {
+                        result.addAll(bucket);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private long cellKey(double x, double y, double z, double cell) {
+        return cellKey((long) Math.floor(x / cell), (long) Math.floor(y / cell),
+                (long) Math.floor(z / cell));
+    }
+
+    private long cellKey(long x, long y, long z) {
+        return (x * 73856093L) ^ (y * 19349663L) ^ (z * 83492791L);
     }
 
     private void retainChunks(World world, ViewSession session, Location origin,
@@ -1153,6 +1413,19 @@ public final class CrystalRenderer {
             chunkTickets.remove(world.getUID());
         }
         session.chunks(Set.of());
+    }
+
+    private static final class Playback {
+        private final int sessionId;
+        private int intervalTicks;
+        private boolean loop;
+        private BukkitTask task;
+
+        private Playback(int sessionId, int intervalTicks, boolean loop) {
+            this.sessionId = sessionId;
+            this.intervalTicks = intervalTicks;
+            this.loop = loop;
+        }
     }
 
     private long chunkKey(int chunkX, int chunkZ) {

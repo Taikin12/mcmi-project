@@ -1,6 +1,7 @@
 package dev.taikin.mcplugins.cifviewer.render;
 
 import dev.taikin.mcplugins.cifviewer.model.Crystal;
+import dev.taikin.mcplugins.cifviewer.model.CrystalTrajectory;
 import dev.taikin.mcplugins.cifviewer.model.Lattice;
 import java.io.File;
 import java.io.IOException;
@@ -159,27 +160,19 @@ public final class ModelStore {
     }
 
     private static void writeSession(ConfigurationSection section, ViewSession session) {
-        Crystal crystal = session.crystal();
         section.set("owner", session.owner() == null ? "" : session.owner().toString());
         section.set("shared-edit", session.sharedEdit());
-        section.set("crystal.name", crystal.name());
-        Lattice lattice = crystal.lattice();
-        section.set("crystal.lattice.a", vector(lattice.toCartesian(1.0, 0.0, 0.0)));
-        section.set("crystal.lattice.b", vector(lattice.toCartesian(0.0, 1.0, 0.0)));
-        section.set("crystal.lattice.c", vector(lattice.toCartesian(0.0, 0.0, 1.0)));
-        List<Map<String, Object>> atoms = new ArrayList<>(crystal.atoms().size());
-        for (Crystal.Atom atom : crystal.atoms()) {
-            Map<String, Object> map = new LinkedHashMap<>();
-            map.put("element", atom.element());
-            map.put("x", atom.x());
-            map.put("y", atom.y());
-            map.put("z", atom.z());
-            map.put("occupancy", atom.occupancy());
-            map.put("charge", atom.charge());
-            map.put("label", atom.label());
-            atoms.add(map);
+        CrystalTrajectory trajectory = session.trajectory();
+        if (trajectory == null) {
+            writeCrystal(section.createSection("crystal"), session.crystal());
+        } else {
+            section.set("crystal.name", trajectory.name());
+            section.set("crystal.frame-index", session.frameIndex());
+            ConfigurationSection frames = section.createSection("crystal.frames");
+            for (int index = 0; index < trajectory.frameCount(); index++) {
+                writeCrystal(frames.createSection(Integer.toString(index)), trajectory.frame(index));
+            }
         }
-        section.set("crystal.atoms", atoms);
 
         Location origin = session.origin();
         section.set("world", origin.getWorld().getUID().toString());
@@ -206,6 +199,53 @@ public final class ModelStore {
         section.set("miller", session.showMiller());
         section.set("miller-hkl", List.of(session.millerH(), session.millerK(), session.millerL()));
         section.set("radius-mode", session.radiusMode().name());
+    }
+
+    private static void writeCrystal(ConfigurationSection section, Crystal crystal) {
+        section.set("name", crystal.name());
+        Lattice lattice = crystal.lattice();
+        section.set("lattice.a", vector(lattice.toCartesian(1.0, 0.0, 0.0)));
+        section.set("lattice.b", vector(lattice.toCartesian(0.0, 1.0, 0.0)));
+        section.set("lattice.c", vector(lattice.toCartesian(0.0, 0.0, 1.0)));
+        List<Map<String, Object>> atoms = new ArrayList<>(crystal.atoms().size());
+        for (Crystal.Atom atom : crystal.atoms()) {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("element", atom.element());
+            map.put("x", atom.x());
+            map.put("y", atom.y());
+            map.put("z", atom.z());
+            map.put("occupancy", atom.occupancy());
+            map.put("charge", atom.charge());
+            map.put("label", atom.label());
+            atoms.add(map);
+        }
+        section.set("atoms", atoms);
+    }
+
+    private static Crystal readCrystal(ConfigurationSection section, String defaultName) {
+        String name = section.getString("name", defaultName);
+        double[][] matrix = {
+            vector(section.getDoubleList("lattice.a"), "lattice.a"),
+            vector(section.getDoubleList("lattice.b"), "lattice.b"),
+            vector(section.getDoubleList("lattice.c"), "lattice.c")
+        };
+        Lattice lattice = Lattice.fromMatrix(matrix);
+        List<Crystal.Atom> atoms = new ArrayList<>();
+        for (Map<?, ?> map : section.getMapList("atoms")) {
+            String element = String.valueOf(map.get("element"));
+            atoms.add(new Crystal.Atom(
+                    element,
+                    number(map.get("x")),
+                    number(map.get("y")),
+                    number(map.get("z")),
+                    number(map.get("occupancy")),
+                    (int) Math.round(number(map.get("charge"))),
+                    map.get("label") == null ? element : String.valueOf(map.get("label"))));
+        }
+        if (atoms.isEmpty()) {
+            throw new IllegalStateException("no atoms");
+        }
+        return new Crystal(name, lattice, atoms);
     }
 
     private static ViewSession readSession(ConfigurationSection section, UUID defaultOwner, boolean defaultShared) {
@@ -235,39 +275,37 @@ public final class ModelStore {
         boolean sharedEdit = section.getBoolean("shared-edit", defaultShared);
 
         String name = section.getString("crystal.name", "Crystal");
-        double[][] matrix = {
-            vector(section.getDoubleList("crystal.lattice.a"), "lattice.a"),
-            vector(section.getDoubleList("crystal.lattice.b"), "lattice.b"),
-            vector(section.getDoubleList("crystal.lattice.c"), "lattice.c")
-        };
-        Lattice lattice = Lattice.fromMatrix(matrix);
-        List<Crystal.Atom> atoms = new ArrayList<>();
-        for (Map<?, ?> map : section.getMapList("crystal.atoms")) {
-            String element = String.valueOf(map.get("element"));
-            atoms.add(new Crystal.Atom(
-                    element,
-                    number(map.get("x")),
-                    number(map.get("y")),
-                    number(map.get("z")),
-                    number(map.get("occupancy")),
-                    (int) Math.round(number(map.get("charge"))),
-                    map.get("label") == null ? element : String.valueOf(map.get("label"))));
+        ViewSession session;
+        ConfigurationSection framesSection = section.getConfigurationSection("crystal.frames");
+        if (framesSection != null && !framesSection.getKeys(false).isEmpty()) {
+            List<String> keys = new ArrayList<>(framesSection.getKeys(false));
+            keys.sort((left, right) -> Integer.compare(Integer.parseInt(left), Integer.parseInt(right)));
+            List<Crystal> frames = new ArrayList<>(keys.size());
+            for (String key : keys) {
+                frames.add(readCrystal(framesSection.getConfigurationSection(key), name));
+            }
+            session = new ViewSession(new CrystalTrajectory(name, frames),
+                    new Location(world, 0, 0, 0), 2.0, 1, 2.0);
+            session.frameIndex(section.getInt("crystal.frame-index", 0));
+        } else {
+            session = null;
         }
-        if (atoms.isEmpty()) {
-            throw new IllegalStateException("no atoms");
-        }
-        Crystal crystal = new Crystal(name, lattice, atoms);
-
         Location origin = new Location(world,
                 section.getDouble("origin.x"),
                 section.getDouble("origin.y"),
                 section.getDouble("origin.z"));
-        ViewSession session = new ViewSession(
-                crystal,
-                origin,
-                section.getDouble("blocks-per-angstrom", 2.0),
-                section.getInt("repeat-x", 1),
-                section.getDouble("atom-scale", 2.0));
+        if (session == null) {
+            session = new ViewSession(
+                    readCrystal(section.getConfigurationSection("crystal"), name),
+                    origin,
+                    section.getDouble("blocks-per-angstrom", 2.0),
+                    section.getInt("repeat-x", 1),
+                    section.getDouble("atom-scale", 2.0));
+        } else {
+            session.origin(origin);
+            session.blocksPerAngstrom(section.getDouble("blocks-per-angstrom", 2.0));
+            session.atomScale(section.getDouble("atom-scale", 2.0));
+        }
         session.owner(owner);
         session.sharedEdit(sharedEdit);
         session.repeat(

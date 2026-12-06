@@ -9,7 +9,9 @@ import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.taikin.mcplugins.cifviewer.cif.CifParser;
+import dev.taikin.mcplugins.cifviewer.cif.TrajectoryParser;
 import dev.taikin.mcplugins.cifviewer.model.Crystal;
+import dev.taikin.mcplugins.cifviewer.model.CrystalTrajectory;
 import dev.taikin.mcplugins.cifviewer.model.SlabBuilder;
 import dev.taikin.mcplugins.cifviewer.model.StructureWriter;
 import dev.taikin.mcplugins.cifviewer.model.SupercellBuilder;
@@ -183,6 +185,24 @@ public final class CifCommand {
                                                                 StringArgumentType.getString(context, "source"),
                                                                 DoubleArgumentType.getDouble(context, "min"),
                                                                 DoubleArgumentType.getDouble(context, "max"))))))))
+                .then(Commands.literal("frame")
+                        .then(Commands.argument("index", IntegerArgumentType.integer(1))
+                                .executes(context -> frame(sender(context),
+                                        IntegerArgumentType.getInteger(context, "index")))))
+                .then(Commands.literal("next")
+                        .executes(context -> stepFrame(sender(context), 1)))
+                .then(Commands.literal("prev")
+                        .executes(context -> stepFrame(sender(context), -1)))
+                .then(Commands.literal("play")
+                        .executes(context -> play(sender(context))))
+                .then(Commands.literal("loop")
+                        .executes(context -> loop(sender(context))))
+                .then(Commands.literal("speed")
+                        .then(Commands.argument("ticks", IntegerArgumentType.integer(2, 40))
+                                .executes(context -> speed(sender(context),
+                                        IntegerArgumentType.getInteger(context, "ticks")))))
+                .then(Commands.literal("frames")
+                        .executes(context -> frames(sender(context))))
                 .then(Commands.literal("export")
                         .then(Commands.literal("cif")
                                 .executes(context -> exportStructure(sender(context), "cif", null))
@@ -242,6 +262,13 @@ public final class CifCommand {
         sender.sendMessage(command("/cif ellipsoid ", "熱振動楕円体 ON/OFF（Uij がある CIF のみ）", false));
         sender.sendMessage(command("/cif miller ", "Miller面 (h k l) を表示 / off で非表示", false));
         sender.sendMessage(command("/cif slab ", "h k l 層数 [真空Å] でスラブを生成（既定 12 Å）", false));
+        sender.sendMessage(command("/cif next", "次のフレームへ（トラジェクトリ）", true));
+        sender.sendMessage(command("/cif prev", "前のフレームへ", true));
+        sender.sendMessage(command("/cif frame ", "フレーム番号を指定（1 始まり）", false));
+        sender.sendMessage(command("/cif play", "フレーム再生の開始 / 停止", true));
+        sender.sendMessage(command("/cif loop", "ループ再生の ON/OFF", true));
+        sender.sendMessage(command("/cif speed ", "再生間隔（2〜40 ticks）", false));
+        sender.sendMessage(command("/cif frames", "フレーム一覧を表示", true));
         sender.sendMessage(command("/cif export ", "cif|poscar [名前] で表示中構造を書き出し", false));
         sender.sendMessage(command("/cif models", "全モデル一覧", true));
         sender.sendMessage(command("/cif select ", "操作するモデルを選択", false));
@@ -347,6 +374,97 @@ public final class CifCommand {
                     : e.getMessage(), NamedTextColor.RED));
             return 0;
         }
+        return 1;
+    }
+
+    private int frame(CommandSender sender, int index) {
+        Player player = player(sender);
+        if (player == null) {
+            return 0;
+        }
+        try {
+            String text = plugin.renderer().setFrame(player, index - 1);
+            player.sendActionBar(Component.text(text, NamedTextColor.AQUA));
+        } catch (RuntimeException e) {
+            player.sendMessage(Component.text(e.getMessage() == null ? "フレームを変更できません。"
+                    : e.getMessage(), NamedTextColor.RED));
+            return 0;
+        }
+        return 1;
+    }
+
+    private int stepFrame(CommandSender sender, int delta) {
+        Player player = player(sender);
+        if (player == null) {
+            return 0;
+        }
+        try {
+            String text = plugin.renderer().adjustFrame(player, delta);
+            player.sendActionBar(Component.text(text, NamedTextColor.AQUA));
+        } catch (RuntimeException e) {
+            player.sendMessage(Component.text(e.getMessage() == null ? "フレームを変更できません。"
+                    : e.getMessage(), NamedTextColor.RED));
+            return 0;
+        }
+        return 1;
+    }
+
+    private int play(CommandSender sender) {
+        Player player = player(sender);
+        if (player == null) {
+            return 0;
+        }
+        try {
+            plugin.renderer().togglePlayback(player);
+            player.sendActionBar(Component.text(
+                    plugin.renderer().isPlaying(player) ? "再生中" : "停止", NamedTextColor.AQUA));
+        } catch (RuntimeException e) {
+            player.sendMessage(Component.text(e.getMessage() == null ? "再生できません。"
+                    : e.getMessage(), NamedTextColor.RED));
+            return 0;
+        }
+        return 1;
+    }
+
+    private int loop(CommandSender sender) {
+        Player player = player(sender);
+        if (player == null) {
+            return 0;
+        }
+        plugin.renderer().togglePlaybackLoop(player);
+        player.sendActionBar(Component.text(
+                "ループ " + (plugin.renderer().playbackLoop(player) ? "ON" : "OFF"),
+                NamedTextColor.AQUA));
+        return 1;
+    }
+
+    private int speed(CommandSender sender, int ticks) {
+        Player player = player(sender);
+        if (player == null) {
+            return 0;
+        }
+        plugin.renderer().setPlaybackInterval(player, ticks);
+        player.sendActionBar(Component.text("再生間隔 " + ticks + " ticks", NamedTextColor.AQUA));
+        return 1;
+    }
+
+    private int frames(CommandSender sender) {
+        Player player = player(sender);
+        if (player == null) {
+            return 0;
+        }
+        ViewSession session = plugin.renderer().session(player);
+        if (session == null) {
+            player.sendMessage(Component.text("構造が表示されていません。", NamedTextColor.RED));
+            return 0;
+        }
+        if (session.frameCount() <= 1) {
+            player.sendMessage(Component.text("単一構造です（1 フレーム）。", NamedTextColor.GRAY));
+            return 1;
+        }
+        player.sendMessage(Component.text("フレーム " + (session.frameIndex() + 1) + "/"
+                + session.frameCount() + "（/cif next, /cif prev, /cif frame <n>）",
+                NamedTextColor.GOLD));
         return 1;
     }
 
@@ -522,12 +640,23 @@ public final class CifCommand {
                 return 0;
             }
             String text = Files.readString(path, StandardCharsets.UTF_8);
-            Crystal crystal = new CifParser().parse(path.getFileName().toString(), text);
-            int count = plugin.renderer().view(player, crystal,
-                    scale == null ? plugin.config().blocksPerAngstrom() : scale,
-                    repeat == null ? 1 : repeat);
+            String fileName = path.getFileName().toString();
+            int repeatValue = repeat == null ? 1 : repeat;
+            double scaleValue = scale == null ? plugin.config().blocksPerAngstrom() : scale;
+            int count;
+            String displayName;
+            TrajectoryParser trajectoryParser = new TrajectoryParser();
+            if (trajectoryParser.supports(fileName)) {
+                CrystalTrajectory trajectory = trajectoryParser.parse(fileName, text);
+                count = plugin.renderer().view(player, trajectory, scaleValue, repeatValue);
+                displayName = trajectory.name() + " (" + trajectory.frameCount() + " frames)";
+            } else {
+                Crystal crystal = new CifParser().parse(fileName, text);
+                count = plugin.renderer().view(player, crystal, scaleValue, repeatValue);
+                displayName = crystal.name();
+            }
             int id = plugin.renderer().activeId(player);
-            sender.sendMessage(Component.text("モデル #" + id + " を追加: " + crystal.name()
+            sender.sendMessage(Component.text("モデル #" + id + " を追加: " + displayName
                     + " (" + count + " atoms).", NamedTextColor.GREEN));
             giveWand(player);
             return count;
