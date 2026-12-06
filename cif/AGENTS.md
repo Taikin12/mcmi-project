@@ -16,7 +16,7 @@ is the `:common` project (`dev.taikin.miviewer.common`), shaded into this JAR.
 Wands are created with `dev.taikin.miviewer.common.WandItems`:
 
 - `Material.STICK` + `miviewer:wand-type` / `miviewer:wand-target` PDC
-- item models `miviewer:wand_menu/view/atom` (FRAME belongs to McMolView)
+- item models `miviewer:wand_menu/view/atom` (FRAME belongs to MolView)
 - target `CIF` for this plugin; a model click switches the shared wand to CIF
 - `WandItems.refreshAppearance` migrates legacy `cifviewer:wand-type` wands
 

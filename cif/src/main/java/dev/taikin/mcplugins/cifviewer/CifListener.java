@@ -269,7 +269,7 @@ public final class CifListener implements Listener {
         if (target == null || target == WandItems.ViewerTarget.CIF) {
             return true;
         }
-        return plugin.getServer().getPluginManager().getPlugin("McMolView") == null;
+        return plugin.getServer().getPluginManager().getPlugin("MolView") == null;
     }
 
     private ViewSession.Axis axisFor(BlockFace face) {

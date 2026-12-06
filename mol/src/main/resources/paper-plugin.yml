@@ -1,17 +1,17 @@
-name: McMolView
+name: MolView
 version: '${version}'
-main: dev.taikin.mcplugins.mcmolview.McMolViewPlugin
+main: dev.taikin.mcplugins.molview.MolViewPlugin
 api-version: '1.21'
 authors: [ taikin ]
 description: Displays molecular structures from XYZ, MOL/SDF, and ORCA output.
 
 permissions:
-  mcmolview.use:
+  molview.use:
     description: Use molecular structure viewer commands
     default: op
-  mcmolview.admin:
+  molview.admin:
     description: Manage all molecular models
     default: op
-  mcmolview.edit.shared:
+  molview.edit.shared:
     description: Edit models shared by their owner
     default: op

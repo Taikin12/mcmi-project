@@ -57,7 +57,7 @@ python3 mol/resourcepack/build_pack.py
 python3 resourcepack/build_pack.py
 ```
 
-出力: `build/mcmolview-resourcepack.zip`（アイテムモデル `mcmolview:sphere` / `mcmolview:stick`）。
+出力: `build/molview-resourcepack.zip`（アイテムモデル `molview:sphere` / `molview:stick`）。
 サーバーの `resource-pack` に配置するか、`.minecraft/resourcepacks` に入れて適用してください。
 
 ## サーバーへの配備
@@ -69,7 +69,7 @@ bash mol/scripts/deploy-main.sh            # ビルドして配備
 bash mol/scripts/deploy-main.sh --no-build # 既存JARを配備
 ```
 
-- JAR を `plugins/` に、`samples/` を `plugins/McMolView/molecules/` にコピー
+- JAR を `plugins/` に、`samples/` を `plugins/MolView/molecules/` にコピー
 - リポジトリルートの共有パック `viewers.zip` を再生成（CIF + Mol の両アセット）
 - `server.properties` の `resource-pack` / `resource-pack-sha1` を更新して `mc-backend` を再起動
 
@@ -84,7 +84,7 @@ CIF と Mol は同じ `viewers.zip` を共有するため、片方の配備で�
 ## データ配置
 
 ```text
-plugins/McMolView/molecules/
+plugins/MolView/molecules/
 ```
 
 `config.yml` の `sources` にディレクトリやファイルを追加できます。

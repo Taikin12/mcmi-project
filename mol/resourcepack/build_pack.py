@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 LEGACY_NAMESPACE = "mcmolview"
-OUTPUT = ROOT.parent / "build" / "mcmolview-resourcepack.zip"
+OUTPUT = ROOT.parent / "build" / "molview-resourcepack.zip"
 RESOLUTION = max(3, min(16, int(os.environ.get("SPHERE_RESOLUTION", "5"))))
 PACK_FORMAT = 97
 
@@ -100,8 +100,8 @@ def build_model() -> dict:
 
     return {
         "textures": {
-            "particle": "mcmolview:item/sphere",
-            "all": "mcmolview:item/sphere",
+            "particle": "molview:item/sphere",
+            "all": "molview:item/sphere",
         },
         "elements": elements,
     }
@@ -114,8 +114,8 @@ def build_stick_model() -> dict:
     }
     return {
         "textures": {
-            "particle": "mcmolview:item/stick",
-            "all": "mcmolview:item/stick",
+            "particle": "molview:item/stick",
+            "all": "molview:item/stick",
         },
         "elements": [
             {
@@ -224,7 +224,7 @@ def build_item_definition(model: str) -> dict:
     return {
         "model": {
             "type": "minecraft:model",
-            "model": f"mcmolview:item/{model}",
+            "model": f"molview:item/{model}",
             "tints": [
                 {
                     "type": "minecraft:dye",
@@ -255,7 +255,7 @@ def main() -> None:
     pack_meta = {
         "pack": {
             "pack_format": PACK_FORMAT,
-            "description": "McMolView 3D models",
+            "description": "MolView 3D models",
         }
     }
 
@@ -264,10 +264,10 @@ def main() -> None:
         root = Path(temporary)
         files = {
             "pack.mcmeta": json.dumps(pack_meta, indent=2) + "\n",
-            "assets/mcmolview/items/sphere.json": json.dumps(build_item_definition("sphere"), indent=2) + "\n",
-            "assets/mcmolview/items/stick.json": json.dumps(build_item_definition("stick"), indent=2) + "\n",
-            "assets/mcmolview/models/item/sphere.json": json.dumps(sphere_model, indent=2) + "\n",
-            "assets/mcmolview/models/item/stick.json": json.dumps(stick_model, indent=2) + "\n",
+            "assets/molview/items/sphere.json": json.dumps(build_item_definition("sphere"), indent=2) + "\n",
+            "assets/molview/items/stick.json": json.dumps(build_item_definition("stick"), indent=2) + "\n",
+            "assets/molview/models/item/sphere.json": json.dumps(sphere_model, indent=2) + "\n",
+            "assets/molview/models/item/stick.json": json.dumps(stick_model, indent=2) + "\n",
             **{
                 f"assets/{namespace}/items/{name}.json": json.dumps(
                     build_simple_item_definition(namespace, name), indent=2) + "\n"
@@ -285,7 +285,7 @@ def main() -> None:
             path = root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
-        texture_dir = root / "assets/mcmolview/textures/item"
+        texture_dir = root / "assets/molview/textures/item"
         texture_dir.mkdir(parents=True, exist_ok=True)
         (texture_dir / "sphere.png").write_bytes(build_texture())
         (texture_dir / "stick.png").write_bytes(build_stick_texture())

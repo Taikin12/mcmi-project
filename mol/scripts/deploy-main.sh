@@ -51,14 +51,15 @@ if [ -z "$jar" ]; then
   exit 1
 fi
 
-ssh "$HOST" "mkdir -p '$REMOTE_DIR/McMolView/molecules'"
+ssh "$HOST" "if [ -d '$REMOTE_DIR/McMolView' ] && [ ! -d '$REMOTE_DIR/MolView' ]; then mv '$REMOTE_DIR/McMolView' '$REMOTE_DIR/MolView'; fi"
+ssh "$HOST" "mkdir -p '$REMOTE_DIR/MolView/molecules'"
 ssh "$HOST" "rm -f '$REMOTE_DIR'/mcmi-mol-*.jar"
 scp -q "$jar" "$HOST:$REMOTE_DIR/"
 scp -q samples/water.xyz samples/water.mol samples/water.sdf samples/water_orca.out \
   samples/benzene_opt.out \
-  "$HOST:$REMOTE_DIR/McMolView/molecules/"
+  "$HOST:$REMOTE_DIR/MolView/molecules/"
 
-ssh "$HOST" "chown -R 999:991 '$REMOTE_DIR/McMolView' 2>/dev/null || true"
+ssh "$HOST" "chown -R 999:991 '$REMOTE_DIR/MolView' 2>/dev/null || true"
 
 ssh "$HOST" "docker restart '$CONTAINER' >/dev/null"
 echo "restarting $CONTAINER on $HOST ..."
@@ -72,4 +73,4 @@ for _ in $(seq 1 90); do
 done
 
 echo "--- $CONTAINER ---"
-ssh "$HOST" "docker logs --since '$started' '$CONTAINER' 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | grep -E 'Done \(|ERROR|Could not load|Enabling |Failed to|McMolView' | tail -50"
+ssh "$HOST" "docker logs --since '$started' '$CONTAINER' 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g' | grep -E 'Done \(|ERROR|Could not load|Enabling |Failed to|MolView' | tail -50"

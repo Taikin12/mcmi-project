@@ -17,7 +17,7 @@ Wands are created with `dev.taikin.miviewer.common.WandItems`:
 - `Material.STICK` + `miviewer:wand-type` / `miviewer:wand-target` PDC
 - item models `miviewer:wand_menu/view/atom/frame`
 - target `MOL` for this plugin; a model click switches the shared wand to MOL
-- `WandItems.refreshAppearance` migrates legacy `mcmolview:wand-type` wands
+- `WandItems.refreshAppearance` migrates legacy `molview:wand-type` wands
 
 See `../AGENTS.md` for the full workspace contract and common-first rules.
 
@@ -32,7 +32,7 @@ See `../AGENTS.md` for the full workspace contract and common-first rules.
 
 - Backend `mc-backend` on host `mc` (`192.168.100.13`) is the test target.
 - Copy the JAR to `/opt/mc/servers/main/plugins/` and reload with RCON:
-  `python3 ../cif/scripts/rcon.py "plugman reload McMolView"`
+  `python3 ../cif/scripts/rcon.py "plugman reload MolView"`
   over SSH to `mc`.
 - Resource pack changes require rebuilding `../resourcepack` and restarting the
   backend to advertise the new SHA-1.

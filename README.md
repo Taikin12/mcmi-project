@@ -7,7 +7,7 @@ Minecraft Paper 向けの構造ビューア 2 プラグインと、共有ライ�
 | --- | --- | --- |
 | `common/` | 共有ライブラリ (`dev.taikin.miviewer.common`)。各 JAR に shade されます | — |
 | `cif/` | CIF 結晶構造ビューア | `CifViewer` |
-| `mol/` | 分子・錯体ビューア (XYZ / MOL / SDF / ORCA) | `McMolView` |
+| `mol/` | 分子・錯体ビューア (XYZ / MOL / SDF / ORCA) | `MolView` |
 
 `plugins/` に置くのは `cif` と `mol` の 2 つの JAR だけです（common は
 shade 済みなので単体で動きます）。
@@ -74,7 +74,7 @@ SPHERE_RESOLUTION=7 python3 resourcepack/build_pack.py
 
 ```bash
 bash cif/scripts/deploy-main.sh            # CifViewer (PlugManX reload)
-bash mol/scripts/deploy-main.sh --no-build # McMolView (server restart)
+bash mol/scripts/deploy-main.sh --no-build # MolView (server restart)
 ```
 
 テスト対象は `mc` (192.168.100.13) の `mc-backend` です。
